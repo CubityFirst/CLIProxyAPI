@@ -832,6 +832,28 @@ func TestFileSynthesizer_Synthesize_OAuthExcludedModelsCredentialPriority(t *tes
 	}
 }
 
+func TestFileSynthesizer_Synthesize_ExtraModels(t *testing.T) {
+	tempDir := t.TempDir()
+	data := []byte(`{"type":"claude","email":"a@example.test","extra_models":["claude-mythos-5-2",{"name":"claude-mythos-5-1","like":"claude-fable-5-1"},7]}`)
+	if errWriteFile := os.WriteFile(filepath.Join(tempDir, "auth.json"), data, 0644); errWriteFile != nil {
+		t.Fatalf("failed to write auth file: %v", errWriteFile)
+	}
+	ctx := &SynthesisContext{Config: &config.Config{}, AuthDir: tempDir, Now: time.Now(), IDGenerator: NewStableIDGenerator()}
+	auths, errSynthesize := NewFileSynthesizer().Synthesize(ctx)
+	if errSynthesize != nil {
+		t.Fatalf("unexpected error: %v", errSynthesize)
+	}
+	if len(auths) != 1 {
+		t.Fatalf("expected 1 auth, got %d", len(auths))
+	}
+	// The invalid entry is skipped with a warning; the account still loads.
+	got := coreauth.ExtraModelsFromAttributes(auths[0].Attributes)
+	want := []coreauth.ExtraModel{{Name: "claude-mythos-5-2"}, {Name: "claude-mythos-5-1", Like: "claude-fable-5-1"}}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("extra models = %+v, want %+v", got, want)
+	}
+}
+
 func TestFileSynthesizer_Synthesize_MetaOAuthExcludedModelsCredentialPriority(t *testing.T) {
 	tempDir := t.TempDir()
 	authData := map[string]any{

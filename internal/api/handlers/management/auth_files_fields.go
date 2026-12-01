@@ -399,6 +399,14 @@ func applyAuthFileFieldsPatch(targetAuth *coreauth.Auth, req map[string]json.Raw
 				}
 			}
 		}
+		if rootAuthFileField(fieldPath) == coreauth.ExtraModelsMetadataKey {
+			if fieldPath != coreauth.ExtraModelsMetadataKey {
+				return &authFileFieldPatchError{message: "extra_models does not support nested fields"}
+			}
+			if _, errExtra := coreauth.ExtraModelsFromMetadata(map[string]any{coreauth.ExtraModelsMetadataKey: value}); errExtra != nil {
+				return &authFileFieldPatchError{message: errExtra.Error()}
+			}
+		}
 		if targetAuth.Metadata == nil {
 			targetAuth.Metadata = make(map[string]any)
 		}
@@ -420,6 +428,8 @@ func applyAuthFileFieldsPatch(targetAuth *coreauth.Auth, req map[string]json.Raw
 			return &authFileFieldPatchError{message: "weight does not support nested fields"}
 		} else if fieldPath == "headers" {
 			applyAuthFileHeadersPatch(targetAuth, value)
+		} else if items, isList := value.([]any); fieldPath == coreauth.ExtraModelsMetadataKey && (value == nil || (isList && len(items) == 0)) {
+			delete(targetAuth.Metadata, coreauth.ExtraModelsMetadataKey)
 		} else if errSet := setAuthFileMetadataValue(targetAuth.Metadata, fieldPath, value); errSet != nil {
 			return &authFileFieldPatchError{message: errSet.Error()}
 		}
@@ -452,6 +462,11 @@ func applyAuthFileFieldsPatch(targetAuth *coreauth.Auth, req map[string]json.Raw
 			// Store only the credential's own rules; global rules are resolved at model registration.
 			// An empty authKind keeps the existing auth_kind attribute unchanged.
 			synthesizer.ApplyAuthExcludedModelsMeta(targetAuth, excluded, "")
+		}
+		if _, touched := touchedRoots[coreauth.ExtraModelsMetadataKey]; touched {
+			// The patched value was validated above.
+			extraModels, _ := coreauth.ExtraModelsFromMetadata(targetAuth.Metadata)
+			coreauth.SetExtraModelsAttribute(targetAuth, extraModels)
 		}
 	}
 

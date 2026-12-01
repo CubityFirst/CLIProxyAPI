@@ -304,6 +304,11 @@ func synthesizeFileAuths(ctx *SynthesisContext, fullPath string, data []byte) ([
 	applyOpenAPIModelsAttribute(a, metadata)
 	applyVertexOpenAPISettingsAttribute(a, metadata)
 	ApplyAuthExcludedModelsMeta(a, perAccountExcluded, "oauth")
+	perAccountExtraModels, errExtra := coreauth.ExtraModelsFromMetadata(metadata)
+	if errExtra != nil {
+		log.WithError(errExtra).Warnf("ignoring invalid extra models in auth file %s", filepath.Base(fullPath))
+	}
+	coreauth.SetExtraModelsAttribute(a, perAccountExtraModels)
 	applyFingerprintProfileAttribute(a, metadata)
 	// For Kimi auth files, preserve domain and base_url attributes.
 	if provider == "kimi" || provider == "kimi-ai" || provider == "kimi.ai" || provider == "kimi.com" {

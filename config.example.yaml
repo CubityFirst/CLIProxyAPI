@@ -150,6 +150,15 @@ access:
     - "your-api-key-2"
     - "your-api-key-3"
 
+  # Optional settings for individual keys above, matched by key value. Keys without an
+  # entry use every credential. excluded-credentials lists auth file names whose
+  # credentials requests made with that key never use, even for models only they serve.
+  # api-key-settings:
+  #   - key: "your-api-key-2"
+  #     name: "Alice"
+  #     excluded-credentials:
+  #       - "claude-user@example.com.json"
+
 # Optional credential concurrency and observation contracts.
 
 # credentials:
@@ -1127,6 +1136,15 @@ oauth:
   #   "model_aliases": [
   #     {"name": "gpt-5.3-codex-spark", "alias": "gpt-5.5"},
   #     {"name": "gpt-5.3-codex-spark", "alias": "gpt-5.4"}
+  #   ]
+  # }
+  # A Claude OAuth auth JSON can also list "extra_models": models only that account
+  # serves, which the proxy then routes to it alone. "like" names a catalog model whose
+  # settings (thinking levels, context window) the extra model copies.
+  # {
+  #   "type": "claude",
+  #   "extra_models": [
+  #     {"name": "claude-mythos-5-2", "like": "claude-fable-5-2"}
   #   ]
   # }
   # model-alias:

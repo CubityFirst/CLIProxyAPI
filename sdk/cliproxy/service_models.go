@@ -14,6 +14,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	log "github.com/sirupsen/logrus"
 )
 
 // registerModelsForAuth (re)binds provider models in the global registry using the core auth ID as client identifier.
@@ -346,6 +347,7 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 		staticModels = nil
 	}
 	models = applyExcludedModels(models, excluded)
+	models = appendExtraModels(models, provider, a.Attributes)
 	models = applyOAuthModelAliasForAuth(cfg, provider, authKind, a.Attributes, models)
 	if ctx.Err() != nil {
 		return true
@@ -839,6 +841,63 @@ func applyExcludedModels(models []*ModelInfo, excluded []string) []*ModelInfo {
 		}
 	}
 	return filtered
+}
+
+// appendExtraModels adds a Claude account's own extra models (the auth file's
+// "extra_models") to its catalog. Each copies the metadata of the catalog model
+// it is like, so requests for it are shaped the same way. They are added after
+// exclusions, since naming a model explicitly outranks a pattern.
+func appendExtraModels(models []*ModelInfo, provider string, attributes map[string]string) []*ModelInfo {
+	if provider != "claude" {
+		return models
+	}
+	extras := coreauth.ExtraModelsFromAttributes(attributes)
+	if len(extras) == 0 {
+		return models
+	}
+	seen := make(map[string]struct{}, len(models)+len(extras))
+	for _, model := range models {
+		if model != nil {
+			seen[strings.ToLower(strings.TrimSpace(model.ID))] = struct{}{}
+		}
+	}
+	for _, extra := range extras {
+		key := strings.ToLower(extra.Name)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		models = append(models, extraModelInfo(extra, provider))
+	}
+	return models
+}
+
+func extraModelInfo(extra coreauth.ExtraModel, channel string) *ModelInfo {
+	template := extra.Like
+	if template == "" {
+		template = extra.Name
+	}
+	info := registry.LookupStaticModelInfoByChannel(template, channel)
+	if info == nil && extra.Like != "" {
+		log.Warnf("extra model %s: %s is not a %s catalog model, so its settings are not copied", extra.Name, extra.Like, channel)
+	}
+	if info == nil {
+		// Unknown to the catalog: pass thinking settings through unvalidated,
+		// as for models listed in config.
+		info = &ModelInfo{Object: "model", Created: time.Now().Unix(), OwnedBy: "anthropic", Type: channel, UserDefined: true}
+	}
+	info.ID = extra.Name
+	info.SourceModelID = ""
+	info.MetadataModelID = ""
+	info.OAuthAlias = ""
+	info.OAuthAliasSource = ""
+	info.Name = ""
+	info.Description = ""
+	info.DisplayName = extra.DisplayName
+	if info.DisplayName == "" {
+		info.DisplayName = extra.Name
+	}
+	return info
 }
 
 func cloneModelInfoForCatalogRoute(model *ModelInfo) ModelInfo {

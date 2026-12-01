@@ -99,6 +99,10 @@ type SDKConfig struct {
 	// APIKeys is a list of keys for authenticating clients to this proxy server.
 	APIKeys []string `yaml:"api-keys" json:"api-keys"`
 
+	// APIKeySettings holds optional settings for individual client keys, matched to APIKeys
+	// by key value. Keys without an entry keep using every credential.
+	APIKeySettings []APIKeySetting `yaml:"api-key-settings,omitempty" json:"api-key-settings,omitempty"`
+
 	// PassthroughHeaders controls whether upstream response headers are forwarded to downstream clients.
 	// Default is false (disabled).
 	PassthroughHeaders bool `yaml:"passthrough-headers" json:"passthrough-headers"`
@@ -378,4 +382,15 @@ type StreamingConfig struct {
 	// SendKeepAliveBeforeFT controls whether SSE heartbeats are sent before the first token arrives
 	// when KeepAliveSeconds > 0. Default is false.
 	SendKeepAliveBeforeFT bool `yaml:"send-keepalive-before-ft,omitempty" json:"send-keepalive-before-ft,omitempty"`
+}
+
+// APIKeySetting holds settings for one client key in access.api-keys.
+type APIKeySetting struct {
+	// Key is the client key these settings apply to.
+	Key string `yaml:"key" json:"key"`
+	// Name labels the key, for example with the person who uses it.
+	Name string `yaml:"name,omitempty" json:"name,omitempty"`
+	// ExcludedCredentials lists credentials (auth file names or IDs) that requests
+	// made with this key never use, even when they serve the requested model.
+	ExcludedCredentials []string `yaml:"excluded-credentials,omitempty" json:"excluded-credentials,omitempty"`
 }

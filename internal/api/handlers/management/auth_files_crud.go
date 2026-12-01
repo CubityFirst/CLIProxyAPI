@@ -697,6 +697,9 @@ func (h *Handler) buildAuthFromFileData(path string, data []byte) (*coreauth.Aut
 	if _, errExcluded := synthesizer.ExtractExcludedModelsFromMetadata(metadata); errExcluded != nil {
 		return nil, fmt.Errorf("%w: %w", errInvalidAuthFile, errExcluded)
 	}
+	if _, errExtra := coreauth.ExtraModelsFromMetadata(metadata); errExtra != nil {
+		return nil, fmt.Errorf("%w: %w", errInvalidAuthFile, errExtra)
+	}
 	provider, _ := metadata["type"].(string)
 	if provider == "" {
 		provider = "unknown"
@@ -850,6 +853,9 @@ func (h *Handler) buildAuthsFromFileDataV8(path string, data []byte) ([]*coreaut
 	}
 	if _, errExcluded := synthesizer.ExtractExcludedModelsFromMetadata(metadata); errExcluded != nil {
 		return nil, nil, fmt.Errorf("%w: %w", errInvalidAuthFile, errExcluded)
+	}
+	if _, errExtra := coreauth.ExtraModelsFromMetadata(metadata); errExtra != nil {
+		return nil, nil, fmt.Errorf("%w: %w", errInvalidAuthFile, errExtra)
 	}
 
 	provider, _ := metadata["type"].(string)
