@@ -151,13 +151,17 @@ access:
     - "your-api-key-3"
 
   # Optional settings for individual keys above, matched by key value. Keys without an
-  # entry use every credential. excluded-credentials lists auth file names whose
+  # entry use every credential and model. excluded-credentials lists auth file names whose
   # credentials requests made with that key never use, even for models only they serve.
+  # excluded-models lists models the key may not use ('*' matches any text): requests for
+  # them are refused with 403 and they are left out of the key's model lists.
   # api-key-settings:
   #   - key: "your-api-key-2"
   #     name: "Alice"
   #     excluded-credentials:
   #       - "claude-user@example.com.json"
+  #     excluded-models:
+  #       - "claude-mythos-*"
 
 # Optional credential concurrency and observation contracts.
 

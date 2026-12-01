@@ -393,4 +393,8 @@ type APIKeySetting struct {
 	// ExcludedCredentials lists credentials (auth file names or IDs) that requests
 	// made with this key never use, even when they serve the requested model.
 	ExcludedCredentials []string `yaml:"excluded-credentials,omitempty" json:"excluded-credentials,omitempty"`
+	// ExcludedModels lists models this key may not use, matched like oauth.excluded-models
+	// ('*' matches any text). They are refused before any credential is tried and left out
+	// of model lists returned to this key.
+	ExcludedModels []string `yaml:"excluded-models,omitempty" json:"excluded-models,omitempty"`
 }

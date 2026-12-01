@@ -21,6 +21,8 @@ access:
       name: "Friend"
       excluded-credentials:
         - "claude-main.json"
+      excluded-models:
+        - "claude-mythos-*"
 `
 	if errWrite := os.WriteFile(configPath, []byte(initialYAML), 0o600); errWrite != nil {
 		t.Fatal(errWrite)
@@ -32,7 +34,7 @@ access:
 	if want := []string{"existing-key", "friend-key"}; !reflect.DeepEqual(cfg.APIKeys, want) {
 		t.Fatalf("api-keys = %v, want %v", cfg.APIKeys, want)
 	}
-	want := []APIKeySetting{{Key: "friend-key", Name: "Friend", ExcludedCredentials: []string{"claude-main.json"}}}
+	want := []APIKeySetting{{Key: "friend-key", Name: "Friend", ExcludedCredentials: []string{"claude-main.json"}, ExcludedModels: []string{"claude-mythos-*"}}}
 	if !reflect.DeepEqual(cfg.APIKeySettings, want) {
 		t.Fatalf("api-key-settings = %+v, want %+v", cfg.APIKeySettings, want)
 	}
