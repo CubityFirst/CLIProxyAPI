@@ -89,15 +89,23 @@ func TestSessionAffinityMovesBoundSessionToExpiringQuota(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		window time.Duration
-		want   string
+		window   time.Duration
+		rebindOn string
+		never    []string
+		want     string
 	}{
 		{window: 0, want: "late"},
 		{window: 24 * time.Hour, want: "expiring"},
+		// A "never" rebind policy keeps the session where it is.
+		{window: 24 * time.Hour, rebindOn: SessionAffinityRebindOnNever, want: "late"},
+		{window: 24 * time.Hour, never: []string{"claude-opus-5-5"}, want: "late"},
+		{window: 24 * time.Hour, never: []string{"claude-fable-5-2"}, want: "expiring"},
 	} {
 		selector := NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{
 			Fallback:       &SoonestResetSelector{},
 			ExpiringWindow: tc.window,
+			RebindOn:       tc.rebindOn,
+			RebindOnModels: tc.never,
 		})
 		// The expiring credential is unavailable when the session starts.
 		if got := pick(selector, late); got != "late" {
