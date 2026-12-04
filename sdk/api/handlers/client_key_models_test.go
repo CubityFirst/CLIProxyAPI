@@ -10,9 +10,12 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
 	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
 func newClientKeyModelsHandler(t *testing.T) *BaseAPIHandler {
@@ -65,6 +68,29 @@ func TestProvidersForExecutionRefusesModelsExcludedForTheKey(t *testing.T) {
 		if errMsg != nil || len(providers) == 0 {
 			t.Fatalf("other keys keep the model: providers=%v error=%+v", providers, errMsg)
 		}
+	}
+}
+
+func TestDecisionsRequestsRefuseModelsExcludedForTheKey(t *testing.T) {
+	handler := newClientKeyModelsHandler(t)
+	handler.AuthManager = coreauth.NewManager(nil, nil, nil)
+	execute := func(key string) *interfaces.ErrorMessage {
+		t.Helper()
+		_, errMsg := handler.ExecuteModel(coreusage.WithAPIKey(context.Background(), key), ModelExecutionRequest{
+			EntryProtocol:  sdktranslator.FormatOpenAIDecisions.String(),
+			Model:          "claude-mythos-5-2",
+			ForcedProvider: "claude",
+			Body:           []byte(`{"model":"claude-mythos-5-2","input":"hello"}`),
+		})
+		return errMsg
+	}
+
+	errMsg := execute("key-limited")
+	if errMsg == nil || errMsg.StatusCode != http.StatusForbidden || ojson.Get(errMsg.Error.Error(), "error.code").String() != "model_not_allowed" {
+		t.Fatalf("limited key error = %+v, want 403 model_not_allowed", errMsg)
+	}
+	if errMsg := execute("key-open"); errMsg != nil && errMsg.StatusCode == http.StatusForbidden {
+		t.Fatalf("open key was refused: %+v", errMsg)
 	}
 }
 
