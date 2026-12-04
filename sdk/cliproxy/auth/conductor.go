@@ -220,6 +220,9 @@ type Manager struct {
 	selectorMu                sync.Mutex
 	configCooldownMu          sync.Mutex
 	syncSchedulerMu           sync.Mutex
+	// burnFirstExpiry tracks pending scheduler refreshes for burn_first_until deadlines.
+	burnFirstMu     sync.Mutex
+	burnFirstExpiry map[string]time.Time
 	// executionSeq stamps upstream dispatches with a monotonic sequence used
 	// to reject cooldown clears from executions dispatched before the cooldown.
 	executionSeq                atomic.Uint64

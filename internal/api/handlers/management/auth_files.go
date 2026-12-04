@@ -789,6 +789,9 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 			}
 		}
 	}
+	if until, ok := coreauth.BurnFirstUntil(auth); ok {
+		entry[coreauth.MetadataBurnFirstUntil] = until.Format(time.RFC3339)
+	}
 	// Expose note from Attributes (set by synthesizer from JSON "note" field).
 	// Fall back to Metadata for auths registered via UploadAuthFile (no synthesizer).
 	if note := strings.TrimSpace(authAttribute(auth, "note")); note != "" {

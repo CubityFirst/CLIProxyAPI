@@ -333,6 +333,7 @@ func (m *Manager) registerLocked(ctx context.Context, auth *Auth, releaseMutatio
 	if m.scheduler != nil {
 		m.scheduler.upsertAuth(schedulerSnapshot)
 	}
+	m.scheduleBurnFirstExpiry(auth)
 	m.structuralEpoch.Add(1)
 	m.queueRefreshReschedule(auth.ID)
 	m.hook.OnAuthRegistered(ctx, auth.Clone())
@@ -461,6 +462,7 @@ func (m *Manager) finishAuthUpdate(ctx context.Context, committed *Auth, persist
 	if m.scheduler != nil {
 		m.scheduler.upsertAuth(committed.Clone())
 	}
+	m.scheduleBurnFirstExpiry(committed)
 	m.structuralEpoch.Add(1)
 	m.queueRefreshReschedule(committed.ID)
 	m.hook.OnAuthUpdated(ctx, committed.Clone())

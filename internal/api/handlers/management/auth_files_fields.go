@@ -450,6 +450,20 @@ func applyAuthFileFieldsPatch(targetAuth *coreauth.Auth, req map[string]json.Raw
 			}
 		} else if rootAuthFileField(fieldPath) == coreauth.AttributeWeight {
 			return &authFileFieldPatchError{message: "weight does not support nested fields"}
+		} else if rootAuthFileField(fieldPath) == coreauth.MetadataBurnFirstUntil {
+			if fieldPath != coreauth.MetadataBurnFirstUntil {
+				return &authFileFieldPatchError{message: "burn_first_until does not support nested fields"}
+			}
+			if value == nil {
+				delete(targetAuth.Metadata, coreauth.MetadataBurnFirstUntil)
+			} else {
+				raw, okString := value.(string)
+				until, okUntil := coreauth.ParseBurnFirstUntil(raw)
+				if !okString || !okUntil {
+					return &authFileFieldPatchError{message: "burn_first_until must be an RFC 3339 timestamp or null"}
+				}
+				targetAuth.Metadata[coreauth.MetadataBurnFirstUntil] = until.Format(time.RFC3339)
+			}
 		} else if fieldPath == "headers" {
 			applyAuthFileHeadersPatch(targetAuth, value)
 		} else if items, isList := value.([]any); fieldPath == coreauth.ExtraModelsMetadataKey && (value == nil || (isList && len(items) == 0)) {

@@ -225,6 +225,11 @@ routing:
   # In Home mode, compatible Home versions charge retained WS turns from usage after completion;
   # CPA preserves the retained credential and concurrency slot instead of redispatching each turn.
   # For OAuth/file credentials, add a top-level numeric "weight" field to the auth JSON.
+  # To burn one credential first for a while (for example, to spend its quota before a banked
+  # reset expires), add a top-level "burn_first_until" RFC 3339 timestamp to its auth JSON
+  # (e.g. "2026-12-10T00:00:00-05:00"). Until then, whenever it is available it outranks every
+  # priority and routing strategy, and established sessions move onto it (except under a
+  # "never" rebind policy). When it is rate limited, requests fall back to normal routing.
   # Enable universal session-sticky routing for all clients.
   # Explicit Claude Code, Codex, OpenCode, pi, and generic (X-Session-ID) session headers
   # are preferred, followed by prompt_cache_key, Responses conversation IDs, legacy body IDs,

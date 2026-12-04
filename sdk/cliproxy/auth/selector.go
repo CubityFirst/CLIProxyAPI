@@ -801,6 +801,9 @@ func claudeCooldownMetadataForAuths(ctx context.Context, auths []*Auth, modelFor
 }
 
 func authPriority(auth *Auth) int {
+	if burnFirstActive(auth, time.Now()) {
+		return burnFirstPriority
+	}
 	if auth == nil || auth.Attributes == nil {
 		return 0
 	}
@@ -1985,6 +1988,16 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 	if cacheHit {
 		for _, auth := range available {
 			if auth.ID == cachedAuthID {
+				// A credential marked burn_first_until takes the session over, ahead of
+				// the expiring-quota move. A "never" rebind policy still keeps the binding.
+				if target := burnFirstTarget(fallbackAuths, auth, now); target != nil && !s.rebindNeverForModel(model) {
+					if opts.Metadata != nil {
+						opts.Metadata[cliproxyexecutor.CrossAccountFailoverMetadataKey] = true
+					}
+					bind(target.ID, true, true)
+					entry.Infof("session-affinity: moved to burn-first credential | session=%s from=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), auth.ID, target.ID, provider, model)
+					return s.pickWithAffinityReservation(ctx, provider, model, opts, available, target, &reservation)
+				}
 				// A "never" rebind policy (global or for this model) also rules out this move.
 				if target := expiringQuotaTarget(fallbackAuths, auth, now, s.expiringWindow); target != nil && !s.rebindNeverForModel(model) {
 					// Leaving the bound credential is a cross-account move, like a failover.
