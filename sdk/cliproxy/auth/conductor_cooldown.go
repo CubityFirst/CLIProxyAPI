@@ -4066,6 +4066,15 @@ func isUnclassifiedUnauthorizedResultError(err *Error) bool {
 	return err != nil && err.Code == ErrorCodeUnclassifiedUnauthorized
 }
 
+func isImageGenerationDisabledResultError(err *Error) bool {
+	return err != nil && err.Code == ErrorCodeImageGenerationDisabled
+}
+
+func isImageGenerationDisabledError(err error) bool {
+	authErr, ok := errors.AsType[*Error](err)
+	return ok && isImageGenerationDisabledResultError(authErr)
+}
+
 func shouldSkipCredentialCooldown(err *Error) bool {
 	if err != nil {
 		switch err.Code {
@@ -4076,6 +4085,7 @@ func shouldSkipCredentialCooldown(err *Error) bool {
 		}
 	}
 	return isRequestScopedResultError(err) ||
+		isImageGenerationDisabledResultError(err) ||
 		isConnectionLifecycleResultError(err) ||
 		isTransientTransportResultError(err) ||
 		isStreamTruncatedResultError(err) ||
@@ -5587,6 +5597,9 @@ func isRequestInvalidError(err error) bool {
 		// A truncated accepted stream must stop here: the generation was
 		// already submitted and must not be replayed on another credential.
 		return true
+	}
+	if isImageGenerationDisabledError(err) {
+		return false
 	}
 	if isRequestScopedError(err) {
 		return true
