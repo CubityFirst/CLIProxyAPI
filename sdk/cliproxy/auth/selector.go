@@ -800,8 +800,9 @@ func claudeCooldownMetadataForAuths(ctx context.Context, auths []*Auth, modelFor
 	return true, earliestSignals
 }
 
-func authPriority(auth *Auth) int {
-	if burnFirstActive(auth, time.Now()) {
+// authPriority returns the effective priority of auth for requests to model.
+func authPriority(auth *Auth, model string) int {
+	if burnFirstActive(auth, model, time.Now()) {
 		return burnFirstPriority
 	}
 	if auth == nil {
@@ -876,11 +877,12 @@ func collectAvailableByPriority(auths []*Auth, model string, now time.Time) (ava
 
 func collectAvailableByPriorityForRequest(ctx context.Context, auths []*Auth, model string, now time.Time, clientHeaders ...http.Header) (available map[int][]*Auth, cooldownCount int, earliest time.Time) {
 	available = make(map[int][]*Auth)
+	rankModel := priorityModel(ctx, model)
 	for i := 0; i < len(auths); i++ {
 		candidate := auths[i]
 		blocked, reason, next := isAuthBlockedForModelForRequest(ctx, candidate, model, now, clientHeaders...)
 		if !blocked {
-			priority := authPriority(candidate)
+			priority := authPriority(candidate, rankModel)
 			available[priority] = append(available[priority], candidate)
 			continue
 		}
@@ -916,7 +918,7 @@ func getSelectorAvailableAuthsWithPriorityMode(ctx context.Context, auths []*Aut
 			// unrelated cooldowns. Affinity bindings may span all priority tiers, but
 			// fallback selection must still use the highest available tier.
 			if !allPriorities {
-				return highestPriorityAuths(auths), nil
+				return highestPriorityAuths(auths, priorityModel(ctx, model)), nil
 			}
 			return auths, nil
 		}
@@ -1001,17 +1003,17 @@ func availableAuthsFromPriorityBuckets(availableByPriority map[int][]*Auth, allP
 	return candidates
 }
 
-// highestPriorityAuths narrows an availability slice to its highest priority tier while
+// highestPriorityAuths narrows an availability slice to its highest priority tier for model while
 // preserving the input order. The input slice is returned unchanged when every candidate
 // already shares the highest priority, so the common single-tier case allocates nothing.
-func highestPriorityAuths(auths []*Auth) []*Auth {
+func highestPriorityAuths(auths []*Auth, model string) []*Auth {
 	if len(auths) <= 1 {
 		return auths
 	}
 	bestPriority := 0
 	bestCount := 0
 	for _, auth := range auths {
-		priority := authPriority(auth)
+		priority := authPriority(auth, model)
 		switch {
 		case bestCount == 0 || priority > bestPriority:
 			bestPriority = priority
@@ -1025,7 +1027,7 @@ func highestPriorityAuths(auths []*Auth) []*Auth {
 	}
 	highest := make([]*Auth, 0, bestCount)
 	for _, auth := range auths {
-		if authPriority(auth) == bestPriority {
+		if authPriority(auth, model) == bestPriority {
 			highest = append(highest, auth)
 		}
 	}
@@ -2029,7 +2031,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 	if err != nil && !s.rebindNeverForModel(model) && !isKeepalive {
 		return nil, err
 	}
-	fallbackAuths := highestPriorityAuths(available)
+	fallbackAuths := highestPriorityAuths(available, model)
 
 	modelKey := canonicalModelKey(model)
 	callerScope := sessionMetadataString(opts.Metadata, cliproxyexecutor.CallerScopeMetadataKey)
@@ -2354,7 +2356,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 			if auth.ID == cachedAuthID {
 				// A credential marked burn_first_until takes the session over, ahead of
 				// the expiring-quota move. A "never" rebind policy still keeps the binding.
-				if target := burnFirstTarget(fallbackAuths, auth, now); target != nil && !s.rebindNeverForModel(model) {
+				if target := burnFirstTarget(fallbackAuths, auth, model, now); target != nil && !s.rebindNeverForModel(model) {
 					if opts.Metadata != nil {
 						opts.Metadata[cliproxyexecutor.CrossAccountFailoverMetadataKey] = true
 					}
@@ -2653,7 +2655,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 			return errRefresh
 		}
 		available = freshAvailable
-		fallbackAuths = highestPriorityAuths(available)
+		fallbackAuths = highestPriorityAuths(available, model)
 		return nil
 	}
 
@@ -2679,7 +2681,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 						AffinityTTL:      ttl,
 						HostStartedAt:    hostStart,
 						Now:              now,
-						Candidates:       sessionBindingAdvisorCandidates(available),
+						Candidates:       sessionBindingAdvisorCandidates(available, model),
 					}
 					resp, handledRestore, confirmRestore, errLookup := restorer.LookupSessionBindingRestore(detachAdvisorCallbackContext(ctx), lookupReq)
 					if errCtx := ctx.Err(); errCtx != nil {
@@ -2870,7 +2872,7 @@ func (s *SessionAffinitySelector) pickNewOrReplacedBinding(
 			return nil, false, nil, errCtx
 		}
 	}
-	advised, calledAdvisor, reportOutcome, errAdvise := s.adviseBindingCandidate(ctx, opts, available)
+	advised, calledAdvisor, reportOutcome, errAdvise := s.adviseBindingCandidate(ctx, model, opts, available)
 	if errAdvise != nil {
 		return nil, calledAdvisor, nil, errAdvise
 	}
@@ -2888,6 +2890,7 @@ func (s *SessionAffinitySelector) pickNewOrReplacedBinding(
 
 func (s *SessionAffinitySelector) adviseBindingCandidate(
 	ctx context.Context,
+	model string,
 	opts cliproxyexecutor.Options,
 	available []*Auth,
 ) (*Auth, bool, func(result string, selectionID string), error) {
@@ -2900,7 +2903,7 @@ func (s *SessionAffinitySelector) adviseBindingCandidate(
 			return nil, false, nil, errCtx
 		}
 	}
-	candidates := sessionBindingAdvisorCandidates(available)
+	candidates := sessionBindingAdvisorCandidates(available, model)
 	if len(candidates) <= 1 {
 		return nil, false, nil, nil
 	}
@@ -2939,7 +2942,7 @@ func (s *SessionAffinitySelector) adviseBindingCandidate(
 	return advised, true, reportOutcome, nil
 }
 
-func sessionBindingAdvisorCandidates(auths []*Auth) []pluginapi.SchedulerAuthCandidate {
+func sessionBindingAdvisorCandidates(auths []*Auth, model string) []pluginapi.SchedulerAuthCandidate {
 	if len(auths) == 0 {
 		return nil
 	}
@@ -2959,7 +2962,7 @@ func sessionBindingAdvisorCandidates(auths []*Auth) []pluginapi.SchedulerAuthCan
 		out = append(out, pluginapi.SchedulerAuthCandidate{
 			ID:       id,
 			Provider: provider,
-			Priority: authPriority(auth),
+			Priority: authPriority(auth, model),
 		})
 	}
 	if len(out) == 0 {
@@ -3506,7 +3509,7 @@ func (s *SessionAffinitySelector) pickLCP(ctx context.Context, provider, model s
 	if errAvailable != nil {
 		return nil, true, errAvailable
 	}
-	fallbackAuths := highestPriorityAuths(available)
+	fallbackAuths := highestPriorityAuths(available, model)
 	var (
 		auth          *Auth
 		calledAdvisor bool

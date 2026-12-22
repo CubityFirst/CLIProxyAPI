@@ -104,9 +104,10 @@ func (s *WeightedRoundRobinSelector) reserveForRequest(ctx context.Context, prov
 		authID = bound.ID
 		// A binding may bypass priority or transport preference, but its traffic
 		// must only charge peers that compete with it, never another priority tier.
-		priority := authPriority(bound)
+		rankModel := priorityModel(ctx, model)
+		priority := authPriority(bound, rankModel)
 		for _, auth := range auths {
-			if authPriority(auth) == priority {
+			if authPriority(auth, rankModel) == priority {
 				available = append(available, auth)
 			}
 		}
@@ -132,7 +133,7 @@ func (s *WeightedRoundRobinSelector) reserveForRequest(ctx context.Context, prov
 			}
 		}
 	}
-	priority := inferredWeightedPoolPriority(available)
+	priority := inferredWeightedPoolPriority(available, priorityModel(ctx, model))
 	key := provider + ":" + canonicalModelLookupKey(weightedSelectorStateModel(ctx, model))
 	picked, pending := s.reserveScoped(key, priority, transportClass, available, authID)
 	if picked == nil {
@@ -216,10 +217,10 @@ type weightedPoolState struct {
 // exclusions and cooldowns cannot collapse smooth WRR onto the lowest Auth.IDs.
 const maxExactWeightedPoolMembers = maxSmoothWeightedStateEntries
 
-func inferredWeightedPoolPriority(available []*Auth) int {
+func inferredWeightedPoolPriority(available []*Auth, model string) int {
 	for _, auth := range available {
 		if auth != nil {
-			return authPriority(auth)
+			return authPriority(auth, model)
 		}
 	}
 	return 0
@@ -333,7 +334,7 @@ func (s *weightedPoolState) prepareWithVersions(weights []int64, versions []weig
 // reserve selects and reserves credit atomically. A non-empty authID preserves a
 // sticky binding; otherwise committed and pending credits both guide selection.
 func (s *WeightedRoundRobinSelector) reserve(route string, available []*Auth, authID string) (*Auth, *weightedReservation) {
-	return s.reserveScoped(route, inferredWeightedPoolPriority(available), "", available, authID)
+	return s.reserveScoped(route, inferredWeightedPoolPriority(available, ""), "", available, authID)
 }
 
 func (s *WeightedRoundRobinSelector) reserveScoped(route string, priority int, transportClass string, available []*Auth, authID string) (*Auth, *weightedReservation) {
@@ -350,7 +351,7 @@ func (s *WeightedRoundRobinSelector) reserveScoped(route string, priority int, t
 // ID-sorted candidates and cached weights, avoiding sorting and cloning auths.
 // ids must be sorted, with one positive weight per ID in the parallel slice.
 func (s *WeightedRoundRobinSelector) reservePool(route string, available []*Auth, weights []int64, ids []string, authID string) (*Auth, *weightedReservation) {
-	return s.reservePoolScoped(route, inferredWeightedPoolPriority(available), "", available, weights, ids, authID)
+	return s.reservePoolScoped(route, inferredWeightedPoolPriority(available, ""), "", available, weights, ids, authID)
 }
 
 func (s *WeightedRoundRobinSelector) reservePoolScoped(route string, priority int, transportClass string, available []*Auth, weights []int64, ids []string, authID string) (*Auth, *weightedReservation) {
@@ -925,7 +926,7 @@ func (s *weightedPoolState) boundCredits(totalWeight int64) {
 // credentials. A host can defer charging the selected key until atomic admission.
 // Call finish exactly once with the outcome of admission.
 func (s *WeightedRoundRobinSelector) ReserveCandidates(route string, candidates []*Auth, boundID string) (string, func(bool)) {
-	picked, reservation := s.reserveScoped(route, inferredWeightedPoolPriority(candidates), "", candidates, boundID)
+	picked, reservation := s.reserveScoped(route, inferredWeightedPoolPriority(candidates, ""), "", candidates, boundID)
 	if picked == nil {
 		return "", nil
 	}

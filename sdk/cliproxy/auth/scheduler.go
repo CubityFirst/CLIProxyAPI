@@ -64,7 +64,6 @@ type providerScheduler struct {
 type scheduledAuthMeta struct {
 	auth              *Auth
 	providerKey       string
-	priority          int
 	weight            int64
 	websocketEnabled  bool
 	supportedModelSet map[string]struct{}
@@ -85,6 +84,7 @@ type modelScheduler struct {
 type scheduledAuth struct {
 	meta        *scheduledAuthMeta
 	auth        *Auth
+	priority    int // Per model, because burn-first can be limited to some models.
 	state       scheduledState
 	nextRetryAt time.Time
 }
@@ -637,7 +637,7 @@ func (s *authScheduler) pickMixedWithStrategy(ctx context.Context, providers []s
 				return shard.hasImageGenerationDisabledCandidateLocked(eligibility, model, tried, pinnedAuthID)
 			})
 		}
-		bestPriority, hasCandidate = pinned.meta.priority, true
+		bestPriority, hasCandidate = pinned.priority, true
 	}
 	if !hasCandidate {
 		return nil, "", wrapImageGenerationNoCandidateError(s.mixedUnavailableErrorLocked(normalized, model, predicate), eligibility, tried, func() bool {
@@ -1227,7 +1227,6 @@ func buildScheduledAuthMetaWithModelSet(auth *Auth, modelSet map[string]struct{}
 	return &scheduledAuthMeta{
 		auth:              clonedAuth,
 		providerKey:       providerKey,
-		priority:          authPriority(auth),
 		weight:            authWeight(auth),
 		websocketEnabled:  AuthWebsocketsEnabled(auth),
 		supportedModelSet: modelSet,
@@ -1384,15 +1383,15 @@ func (m *modelScheduler) upsertEntryLocked(meta *scheduledAuthMeta, now time.Tim
 	}
 	previousState := entry.state
 	previousNextRetryAt := entry.nextRetryAt
-	previousPriority := 0
+	previousPriority := entry.priority
 	previousWebsocketEnabled := false
 	if entry.meta != nil {
-		previousPriority = entry.meta.priority
 		previousWebsocketEnabled = entry.meta.websocketEnabled
 	}
 
 	entry.meta = meta
 	entry.auth = meta.auth
+	entry.priority = authPriority(meta.auth, m.modelKey)
 	entry.nextRetryAt = time.Time{}
 	blocked, reason, next := isAuthBlockedForModel(meta.auth, m.modelKey, now)
 	switch {
@@ -1410,7 +1409,7 @@ func (m *modelScheduler) upsertEntryLocked(meta *scheduledAuthMeta, now time.Tim
 		entry.nextRetryAt = next
 	}
 
-	if ok && previousState == entry.state && previousNextRetryAt.Equal(entry.nextRetryAt) && previousPriority == meta.priority && previousWebsocketEnabled == meta.websocketEnabled {
+	if ok && previousState == entry.state && previousNextRetryAt.Equal(entry.nextRetryAt) && previousPriority == entry.priority && previousWebsocketEnabled == meta.websocketEnabled {
 		return
 	}
 	m.rebuildIndexesLocked()
@@ -1837,7 +1836,7 @@ func (m *modelScheduler) rebuildIndexesLocked() {
 		}
 		switch entry.state {
 		case scheduledStateReady:
-			priority := entry.meta.priority
+			priority := entry.priority
 			priorityBuckets[priority] = append(priorityBuckets[priority], entry)
 		case scheduledStateCooldown, scheduledStateBlocked:
 			m.blocked = append(m.blocked, entry)

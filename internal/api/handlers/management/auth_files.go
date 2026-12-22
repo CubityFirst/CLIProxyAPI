@@ -793,6 +793,9 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 	if until, ok := coreauth.BurnFirstUntil(auth); ok {
 		entry[coreauth.MetadataBurnFirstUntil] = until.Format(time.RFC3339)
 	}
+	if models := coreauth.BurnFirstModels(auth); len(models) > 0 {
+		entry[coreauth.MetadataBurnFirstModels] = models
+	}
 	if fields.Note != "" {
 		entry["note"] = fields.Note
 	}
