@@ -54,7 +54,7 @@ func ParseCredentialFieldPatch(fields map[string]json.RawMessage) (*CredentialFi
 			}
 			switch root {
 			case "weight", "request_retry", "excluded_models", "model_aliases", coreauth.AttributeAuthKind,
-				coreauth.ExtraModelsMetadataKey, coreauth.MetadataBurnFirstUntil:
+				coreauth.ExtraModelsMetadataKey, coreauth.MetadataBurnFirstUntil, coreauth.MetadataBurnFirstModels:
 				return nil, fmt.Errorf("%s does not support nested fields", root)
 			}
 		}
@@ -127,6 +127,15 @@ func ParseCredentialFieldPatch(fields map[string]json.RawMessage) (*CredentialFi
 				}
 				value = until.Format(time.RFC3339)
 			}
+		case coreauth.MetadataBurnFirstModels:
+			models, errModels := coreauth.ParseBurnFirstModels(value)
+			if errModels != nil {
+				return nil, errModels
+			}
+			value = nil
+			if len(models) > 0 {
+				value = models
+			}
 		}
 		patch.fields[path] = value
 		patch.roots[root] = struct{}{}
@@ -180,7 +189,8 @@ func (p *CredentialFieldPatch) Apply(a *coreauth.Auth) {
 	fields := coreauth.CloneMetadata(p.fields)
 	for path, value := range fields {
 		if (path == "weight" || path == "request_retry" || path == coreauth.AttributeAuthKind ||
-			path == coreauth.ExtraModelsMetadataKey || path == coreauth.MetadataBurnFirstUntil) && value == nil {
+			path == coreauth.ExtraModelsMetadataKey || path == coreauth.MetadataBurnFirstUntil ||
+			path == coreauth.MetadataBurnFirstModels) && value == nil {
 			delete(a.Metadata, path)
 			continue
 		}

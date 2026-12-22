@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"context"
+	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,9 +17,17 @@ import (
 // it. Once the timestamp passes, the credential returns to normal routing.
 const MetadataBurnFirstUntil = "burn_first_until"
 
+// MetadataBurnFirstModels is the auth JSON field that limits burn-first to the
+// listed client-visible model IDs. Without it (or with an empty list) the
+// credential burns first for every model it serves. Matching ignores case and
+// thinking suffixes. It has no effect without MetadataBurnFirstUntil.
+const MetadataBurnFirstModels = "burn_first_models"
+
 // burnFirstPriority is the effective priority of an active burn-first
 // credential. It sits above any priority an operator would configure.
 const burnFirstPriority = math.MaxInt32
+
+var errInvalidBurnFirstModels = errors.New("burn_first_models must be an array of model names")
 
 // BurnFirstUntil returns the parsed burn_first_until deadline of auth, or false
 // when the field is absent or invalid.
@@ -58,21 +69,89 @@ func ParseBurnFirstUntil(raw any) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// burnFirstActive reports whether auth is currently marked to burn first.
-func burnFirstActive(auth *Auth, now time.Time) bool {
-	until, ok := BurnFirstUntil(auth)
-	return ok && now.Before(until)
+// BurnFirstModels returns the models auth burns first for, or nil when
+// burn-first is not limited to specific models.
+func BurnFirstModels(auth *Auth) []string {
+	if auth == nil {
+		return nil
+	}
+	models, _ := ParseBurnFirstModels(auth.Metadata[MetadataBurnFirstModels])
+	return models
 }
 
-// burnFirstTarget returns the burn-first credential an established session
-// bound to bound should move to, or nil to keep the binding. Sessions already
+// ParseBurnFirstModels parses a burn_first_models value into trimmed model IDs,
+// de-duplicated without regard to case. An absent or empty list returns nil.
+func ParseBurnFirstModels(raw any) ([]string, error) {
+	var items []any
+	switch value := raw.(type) {
+	case nil:
+		return nil, nil
+	case []any:
+		items = value
+	case []string:
+		for _, item := range value {
+			items = append(items, item)
+		}
+	default:
+		return nil, errInvalidBurnFirstModels
+	}
+	var models []string
+	seen := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		model, okString := item.(string)
+		model = strings.TrimSpace(model)
+		if !okString || model == "" {
+			return nil, errInvalidBurnFirstModels
+		}
+		key := strings.ToLower(model)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		models = append(models, model)
+	}
+	return models, nil
+}
+
+// burnFirstActive reports whether auth currently burns first for model. A
+// malformed model list disables burn-first instead of widening it to every model.
+func burnFirstActive(auth *Auth, model string, now time.Time) bool {
+	until, ok := BurnFirstUntil(auth)
+	if !ok || !now.Before(until) {
+		return false
+	}
+	models, errModels := ParseBurnFirstModels(auth.Metadata[MetadataBurnFirstModels])
+	if errModels != nil {
+		return false
+	}
+	return len(models) == 0 || slices.ContainsFunc(models, func(candidate string) bool {
+		return sameCanonicalModelKey(candidate, model)
+	})
+}
+
+type priorityModelKey struct{}
+
+// priorityModel returns the client-requested model used to rank credentials. The
+// manager passes built-in selectors an empty model once candidates are validated,
+// so it carries the requested one in ctx.
+func priorityModel(ctx context.Context, model string) string {
+	if ctx != nil {
+		if routeModel, ok := ctx.Value(priorityModelKey{}).(string); ok && routeModel != "" {
+			return routeModel
+		}
+	}
+	return model
+}
+
+// burnFirstTarget returns the burn-first credential an established session for
+// model bound to bound should move to, or nil to keep the binding. Sessions already
 // on a burn-first credential stay where they are.
-func burnFirstTarget(candidates []*Auth, bound *Auth, now time.Time) *Auth {
-	if bound == nil || burnFirstActive(bound, now) {
+func burnFirstTarget(candidates []*Auth, bound *Auth, model string, now time.Time) *Auth {
+	if bound == nil || burnFirstActive(bound, model, now) {
 		return nil
 	}
 	for _, candidate := range candidates {
-		if candidate != nil && candidate.ID != bound.ID && burnFirstActive(candidate, now) {
+		if candidate != nil && candidate.ID != bound.ID && burnFirstActive(candidate, model, now) {
 			return candidate
 		}
 	}

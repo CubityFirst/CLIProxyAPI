@@ -243,6 +243,9 @@ routing:
   # (e.g. "2026-12-10T00:00:00-05:00"). Until then, whenever it is available it outranks every
   # priority and routing strategy, and established sessions move onto it (except under a
   # "never" rebind policy). When it is rate limited, requests fall back to normal routing.
+  # Add "burn_first_models" (e.g. ["claude-fable-5-2"]) next to it to burn the credential first
+  # for those models only; its other models keep normal routing. IDs are the client-visible
+  # names, matched without regard to case or thinking suffix.
   # Enable universal session-sticky routing for all clients.
   # Explicit Claude Code, Codex, OpenCode, pi, and generic (X-Session-ID) session headers
   # are preferred, followed by prompt_cache_key, Responses conversation IDs, legacy body IDs,

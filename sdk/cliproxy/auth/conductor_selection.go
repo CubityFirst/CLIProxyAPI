@@ -1143,7 +1143,7 @@ func (m *Manager) availableAuthsForRouteModelForRequest(ctx context.Context, aut
 		checkModel := m.selectionModelForAuth(candidate, routeModel)
 		blocked, reason, next := isAuthBlockedForModelForRequest(ctx, candidate, checkModel, now, clientHeaders...)
 		if !blocked {
-			priority := authPriority(candidate)
+			priority := authPriority(candidate, routeModel)
 			availableByPriority[priority] = append(availableByPriority[priority], candidate)
 			continue
 		}
@@ -1230,13 +1230,13 @@ func (m *Manager) availableAuthsForSelector(ctx context.Context, selector Select
 	if schedulerAcross {
 		priorityAuths = allAuths
 	} else {
-		priorityAuths = highestPriorityAuths(allAuths)
+		priorityAuths = highestPriorityAuths(allAuths, routeModel)
 	}
 
 	if sessionAffinity {
 		selectorAuths = allAuths
 	} else {
-		selectorAuths = highestPriorityAuths(allAuths)
+		selectorAuths = highestPriorityAuths(allAuths, routeModel)
 	}
 	return priorityAuths, selectorAuths, nil
 }
@@ -1258,6 +1258,7 @@ func selectorContextForAvailableAuths(ctx context.Context, selector Selector, ro
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	ctx = context.WithValue(ctx, priorityModelKey{}, routeModel)
 	return context.WithValue(ctx, prevalidatedAuthCandidatesKey{}, true)
 }
 
@@ -1461,7 +1462,7 @@ func cloneAuthSlice(auths []*Auth) []*Auth {
 	return out
 }
 
-func schedulerAuthCandidates(auths []*Auth) []pluginapi.SchedulerAuthCandidate {
+func schedulerAuthCandidates(auths []*Auth, model string) []pluginapi.SchedulerAuthCandidate {
 	if len(auths) == 0 {
 		return nil
 	}
@@ -1473,7 +1474,7 @@ func schedulerAuthCandidates(auths []*Auth) []pluginapi.SchedulerAuthCandidate {
 		out = append(out, pluginapi.SchedulerAuthCandidate{
 			ID:         auth.ID,
 			Provider:   strings.ToLower(strings.TrimSpace(auth.Provider)),
-			Priority:   authPriority(auth),
+			Priority:   authPriority(auth, model),
 			Status:     string(auth.Status),
 			Attributes: SchedulerSafeAttributes(auth.Attributes),
 		})
@@ -1646,7 +1647,7 @@ func (m *Manager) pickViaPluginScheduler(ctx context.Context, scheduler PluginSc
 		Model:      model,
 		Stream:     opts.Stream,
 		Options:    schedulerOptions(opts),
-		Candidates: schedulerAuthCandidates(candidates),
+		Candidates: schedulerAuthCandidates(candidates, model),
 	}
 	resp, handled, errPick := scheduler.PickAuth(ctx, req)
 	if ctx != nil {
