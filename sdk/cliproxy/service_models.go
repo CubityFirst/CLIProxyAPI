@@ -340,6 +340,7 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 	}
 	models = applyExcludedModels(models, excluded)
 	models = appendExtraModels(models, provider, a.Attributes)
+	models = appendConfigExtraModels(models, cfg, provider, authKind, excluded)
 	models = applyOAuthModelAliasForAuth(cfg, provider, authKind, a.Attributes, models)
 	if ctx.Err() != nil {
 		return true
@@ -631,7 +632,34 @@ func appendExtraModels(models []*ModelInfo, provider string, attributes map[stri
 	if provider != "claude" {
 		return models
 	}
-	extras := coreauth.ExtraModelsFromAttributes(attributes)
+	return appendExtraModelEntries(models, provider, coreauth.ExtraModelsFromAttributes(attributes))
+}
+
+// appendConfigExtraModels adds the oauth-extra-models entries for the
+// provider to every OAuth/file-backed account. Like per-account extras, an
+// entry is skipped while the account's catalog already lists the model, so a
+// stopgap entry turns into a no-op once the catalog catches up. Unlike an
+// account's own extras, a global entry does not outrank the account's
+// effective exclusions.
+func appendConfigExtraModels(models []*ModelInfo, cfg *config.Config, provider, authKind string, excluded []string) []*ModelInfo {
+	if cfg == nil || strings.EqualFold(strings.TrimSpace(authKind), "apikey") {
+		return models
+	}
+	entries := cfg.OAuthExtraModels[provider]
+	if len(entries) == 0 {
+		return models
+	}
+	extras := make([]coreauth.ExtraModel, 0, len(entries))
+	for _, entry := range entries {
+		if len(applyExcludedModels([]*ModelInfo{{ID: entry.Name}}, excluded)) == 0 {
+			continue
+		}
+		extras = append(extras, coreauth.ExtraModel{Name: entry.Name, Like: entry.Like, DisplayName: entry.DisplayName})
+	}
+	return appendExtraModelEntries(models, provider, extras)
+}
+
+func appendExtraModelEntries(models []*ModelInfo, provider string, extras []coreauth.ExtraModel) []*ModelInfo {
 	if len(extras) == 0 {
 		return models
 	}
@@ -664,7 +692,11 @@ func extraModelInfo(extra coreauth.ExtraModel, channel string) *ModelInfo {
 	if info == nil {
 		// Unknown to the catalog: pass thinking settings through unvalidated,
 		// as for models listed in config.
-		info = &ModelInfo{Object: "model", Created: time.Now().Unix(), OwnedBy: "anthropic", Type: channel, UserDefined: true}
+		ownedBy := channel
+		if channel == "claude" {
+			ownedBy = "anthropic"
+		}
+		info = &ModelInfo{Object: "model", Created: time.Now().Unix(), OwnedBy: ownedBy, Type: channel, UserDefined: true}
 	}
 	info.ID = extra.Name
 	info.SourceModelID = ""

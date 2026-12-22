@@ -918,6 +918,19 @@ type RoutingConfig struct {
 // It maps the upstream model name (Name) to the client-visible alias (Alias).
 // When Fork is true, the alias is added as an additional model in listings while
 // keeping the original model ID available.
+// OAuthExtraModel is a model every OAuth/file-backed account of a channel
+// serves in addition to the catalog, such as a newly released model the
+// catalog does not list yet.
+type OAuthExtraModel struct {
+	// Name is the model ID clients request and the proxy sends upstream.
+	Name string `yaml:"name" json:"name"`
+	// Like names a catalog model whose settings (thinking levels, context
+	// window, modalities) this model copies.
+	Like string `yaml:"like,omitempty" json:"like,omitempty"`
+	// DisplayName overrides the name shown in model lists.
+	DisplayName string `yaml:"display-name,omitempty" json:"display-name,omitempty"`
+}
+
 type OAuthModelAlias struct {
 	// OpenAPI overrides Vertex endpoint selection for this model.
 	OpenAPI *bool `yaml:"openapi,omitempty" json:"openapi,omitempty"`
