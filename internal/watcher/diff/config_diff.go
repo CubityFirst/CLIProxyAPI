@@ -604,6 +604,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	if entries, _ := DiffOAuthModelAliasChanges(oldCfg.OAuthModelAlias, newCfg.OAuthModelAlias); len(entries) > 0 {
 		changes = append(changes, entries...)
 	}
+	if !reflect.DeepEqual(oldCfg.OAuthExtraModels, newCfg.OAuthExtraModels) {
+		changes = append(changes, fmt.Sprintf("oauth-extra-models: updated (%d -> %d channels)", len(oldCfg.OAuthExtraModels), len(newCfg.OAuthExtraModels)))
+	}
 	if entries, _ := DiffOAuthRequestScopedErrorsChanges(oldCfg.OAuthRequestScopedErrors, newCfg.OAuthRequestScopedErrors); len(entries) > 0 {
 		changes = append(changes, entries...)
 	}

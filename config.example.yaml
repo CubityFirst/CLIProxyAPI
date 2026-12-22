@@ -1316,6 +1316,21 @@ oauth:
   #   devin:
   #     - "devin/swe-2-flash" # match Devin model IDs before aliases and auth prefixes
 
+  # OAuth provider extra models
+  # Adds models to every OAuth/file-backed credential of a provider, for newly released
+  # models the model catalog does not list yet. "like" names a catalog model whose settings
+  # (thinking levels, context window) the extra model copies. An entry is skipped while the
+  # catalog already lists the same model, so it can stay until the catalog catches up.
+  # Excluded models (above, or a credential's own "excluded_models") are not added back.
+  # Changes take effect on config reload. For one account only, use "extra_models" in its auth JSON.
+  # extra-models:
+  #   claude:
+  #     - name: "claude-opus-5-6"
+  #       like: "claude-opus-5-5"
+  #     - name: "claude-sonnet-5-6"
+  #       like: "claude-sonnet-5-5"
+  #       display-name: "Claude Sonnet 5.6"
+
   # OAuth provider request-scoped error rules (custom error classification for OAuth credentials)
   # request-scoped-errors:
   #   vertex:

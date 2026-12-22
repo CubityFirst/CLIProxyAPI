@@ -37,6 +37,7 @@ type DiscoveryConfig = internalconfig.DiscoveryConfig
 type DiscoveryInterfacesConfig = internalconfig.DiscoveryInterfacesConfig
 type RemoteManagement = internalconfig.RemoteManagement
 type OAuthModelAlias = internalconfig.OAuthModelAlias
+type OAuthExtraModel = internalconfig.OAuthExtraModel
 type OAuthModelSetting = internalconfig.OAuthModelSetting
 type GoogleUltraConfig = internalconfig.GoogleUltraConfig
 type PayloadConfig = internalconfig.PayloadConfig

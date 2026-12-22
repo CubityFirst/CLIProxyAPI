@@ -224,6 +224,12 @@ type Config struct {
 	// gemini-api-key, interactions-api-key, codex-api-key, xai-api-key, meta-api-key, claude-api-key, openai-compatibility, and vertex-api-key.
 	OAuthModelAlias map[string][]OAuthModelAlias `yaml:"oauth-model-alias,omitempty" json:"oauth-model-alias,omitempty"`
 
+	// OAuthExtraModels adds models to every OAuth/file-backed account of a channel,
+	// for models the catalog does not list yet. An entry is skipped while the
+	// account's catalog already lists the same model, so it can stay in place
+	// until the catalog catches up and then be removed.
+	OAuthExtraModels map[string][]OAuthExtraModel `yaml:"oauth-extra-models,omitempty" json:"oauth-extra-models,omitempty"`
+
 	// OAuthRequestScopedErrors defines per-provider request-scoped error rules applied to OAuth/file-backed auth entries.
 	// Supported channels include vertex, aistudio, antigravity, claude, codex, kimi, xai, meta, copilot, and OAuth plugin provider keys.
 	//

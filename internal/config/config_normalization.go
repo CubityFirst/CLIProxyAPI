@@ -836,6 +836,49 @@ func NormalizeExcludedModels(models []string) []string {
 	return out
 }
 
+// NormalizeOAuthExtraModels lowercases channel keys, trims entries, and drops
+// entries without a name and later duplicates of the same name in a channel.
+func NormalizeOAuthExtraModels(entries map[string][]OAuthExtraModel) map[string][]OAuthExtraModel {
+	if len(entries) == 0 {
+		return nil
+	}
+	channels := make([]string, 0, len(entries))
+	for channel := range entries {
+		channels = append(channels, channel)
+	}
+	sort.Strings(channels)
+
+	out := make(map[string][]OAuthExtraModel, len(entries))
+	seen := make(map[string]map[string]struct{}, len(entries))
+	for _, channel := range channels {
+		key := strings.ToLower(strings.TrimSpace(channel))
+		if key == "" {
+			continue
+		}
+		if seen[key] == nil {
+			seen[key] = make(map[string]struct{})
+		}
+		for _, entry := range entries[channel] {
+			entry.Name = strings.TrimSpace(entry.Name)
+			entry.Like = strings.TrimSpace(entry.Like)
+			entry.DisplayName = strings.TrimSpace(entry.DisplayName)
+			if entry.Name == "" {
+				continue
+			}
+			name := strings.ToLower(entry.Name)
+			if _, exists := seen[key][name]; exists {
+				continue
+			}
+			seen[key][name] = struct{}{}
+			out[key] = append(out[key], entry)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // NormalizeOAuthExcludedModels cleans provider -> excluded models mappings by normalizing provider keys
 // and applying model exclusion normalization to each entry.
 func NormalizeOAuthExcludedModels(entries map[string][]string) map[string][]string {
