@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
 )
 
 // MetadataBurnFirstUntil is the auth JSON field that temporarily puts a
@@ -32,10 +34,18 @@ var errInvalidBurnFirstModels = errors.New("burn_first_models must be an array o
 // BurnFirstUntil returns the parsed burn_first_until deadline of auth, or false
 // when the field is absent or invalid.
 func BurnFirstUntil(auth *Auth) (time.Time, bool) {
-	if auth == nil || auth.Metadata == nil {
-		return time.Time{}, false
+	return ParseBurnFirstUntil(burnFirstMetadataValue(auth, MetadataBurnFirstUntil))
+}
+
+// burnFirstMetadataValue reads one metadata field under the shared metadata lock,
+// because Claude identity updates write to the same map while requests are routed.
+func burnFirstMetadataValue(auth *Auth, key string) any {
+	if auth == nil {
+		return nil
 	}
-	return ParseBurnFirstUntil(auth.Metadata[MetadataBurnFirstUntil])
+	baseauth.MetadataMu.RLock()
+	defer baseauth.MetadataMu.RUnlock()
+	return auth.Metadata[key]
 }
 
 // ParseBurnFirstUntil parses a burn_first_until value. Strings are RFC 3339
@@ -72,10 +82,7 @@ func ParseBurnFirstUntil(raw any) (time.Time, bool) {
 // BurnFirstModels returns the models auth burns first for, or nil when
 // burn-first is not limited to specific models.
 func BurnFirstModels(auth *Auth) []string {
-	if auth == nil {
-		return nil
-	}
-	models, _ := ParseBurnFirstModels(auth.Metadata[MetadataBurnFirstModels])
+	models, _ := ParseBurnFirstModels(burnFirstMetadataValue(auth, MetadataBurnFirstModels))
 	return models
 }
 
@@ -120,7 +127,7 @@ func burnFirstActive(auth *Auth, model string, now time.Time) bool {
 	if !ok || !now.Before(until) {
 		return false
 	}
-	models, errModels := ParseBurnFirstModels(auth.Metadata[MetadataBurnFirstModels])
+	models, errModels := ParseBurnFirstModels(burnFirstMetadataValue(auth, MetadataBurnFirstModels))
 	if errModels != nil {
 		return false
 	}
