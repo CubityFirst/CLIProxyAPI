@@ -39,11 +39,10 @@ func TestClaude56ModelsShare55Capabilities(t *testing.T) {
 		}
 	}
 
-	if claudeThinkingTypeAcceptsBlockBinding("claude-sonnet-5-6", "enabled") {
-		t.Fatal("Sonnet 5.6 must accept block_binding only with adaptive thinking")
-	}
-	if !claudeThinkingTypeAcceptsBlockBinding("claude-opus-5-6", "enabled") {
-		t.Fatal("Opus 5.6 must accept block_binding with enabled thinking")
+	for _, model := range []string{"claude-opus-5-6", "claude-sonnet-5-6"} {
+		if claudeThinkingTypeAcceptsBlockBinding(model, "enabled") {
+			t.Fatalf("%s must accept block_binding only with adaptive thinking", model)
+		}
 	}
 	if isClaudeOpus55Model("claude-opus-5-6") || isClaudeSonnet55Model("claude-sonnet-5-6") {
 		t.Fatal("5.6 models must not match the 5.5 helpers")
